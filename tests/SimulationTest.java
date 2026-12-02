@@ -95,6 +95,11 @@ public final class SimulationTest {
         goals.sessions.addAll(plan(goals,MON.atStartOfDay(),goal.deadline(),null,null,false).get(0).proposal());
         test("Sesi target dihitung sekali",!goals.sessions.isEmpty() && near(report(goals).total(),load));
         test("Alokasi tidak menambah progres",goal.progress()==10);
+        var later=profile(task("Tugas",4,MON.plusDays(2)));
+        Activity parent=later.activities.get(0);
+        later.sessions.add(new Session(parent.id(),MON,new Span(MON.plusDays(1).atTime(8,0),MON.plusDays(1).atTime(11,0))));
+        test("Distribusi sesi antarhari",near(report(later).daily()[0],2) && near(report(later).daily()[1],3));
+        test("Jam berjalan tidak ditawarkan",day(later,MON.atTime(7,0,15)).slots().get(0).start().equals(MON.atTime(7,1)));
     }
     private static void persistence() throws IOException{
         DynamicActivity a=task("Riset, β & robot\nPBO",3,MON.plusDays(2));var p=profile(a);

@@ -87,12 +87,12 @@ final class SimulatorPanel extends JPanel {
             public String getColumnName(int c){return cols[c];}public Class<?> getColumnClass(int c){return c==0?Boolean.class:String.class;}
             public boolean isCellEditable(int r,int c){return c==0;}
             public Object getValueAt(int r,int c){Activity a=displayed.activities.get(r);return switch(c){case 0->a.active();case 1->a.name();case 2->a.details().priority().toString();
-                default->hours(SimulationEngine.weekly(a,monday,peak,asOf()));};}
+                default->hours(SimulationEngine.weekly(displayed,a,monday,peak,asOf()));};}
             public void setValueAt(Object v,int r,int c){displayed.activities.get(r).setActive((boolean)v);SwingUtilities.invokeLater(()->refresh());}
         };
         JTable table=new JTable(model);table.setRowHeight(30);content.add(scroll(table));
         JPanel bottom=new JPanel(new BorderLayout());var options=rec();
-        double saved=options.stream().mapToDouble(a->SimulationEngine.weekly(a,monday,peak,asOf())).sum();
+        double saved=options.stream().mapToDouble(a->SimulationEngine.weekly(trial,a,monday,peak,asOf())).sum();
         String advice=w.percent()<=85?"Beban mingguan dalam ambang rencana.":options.isEmpty()?"Beban wajib melampaui 85%.":"Coba kurangi "+options+" · proyeksi "+Math.round(w.percent())+"% → "+Math.round(100*(w.total()-saved)/w.capacity())+"%.";
         bottom.add(report(advice+"\nMode sibuk menambah 30% pada beban fleksibel. Gauge menunjukkan beban waktu."));bottom.add(row(button("Edit estimasi terpilih",()->{int r=table.getSelectedRow();if(r>=0)edit(trial.activities.get(r));else message(this,"Edit estimasi","Pilih aktivitas terlebih dahulu.");})),BorderLayout.SOUTH);
         content.add(bottom,BorderLayout.SOUTH);content.revalidate();content.repaint();
@@ -113,7 +113,7 @@ final class SimulatorPanel extends JPanel {
         int high=0,low=0;for(int i=1;i<7;i++){if(normal.daily()[i]>normal.daily()[high])high=i;if(normal.daily()[i]<normal.daily()[low])low=i;}
         info.append("Minggu ").append(date(monday)).append("\nNormal ").append(hours(normal.total())).append("   /   Sibuk ").append(hours(peak.total()))
             .append("\nTerpadat: ").append(date(monday.plusDays(high))).append("   /   Terlonggar: ").append(date(monday.plusDays(low)));
-        app.profile.activities.stream().filter(Activity::active).max(Comparator.comparingDouble(a->SimulationEngine.weekly(a,monday,false,now))).ifPresent(a->info.append("\nBeban terbesar: ").append(a.name()));
+        app.profile.activities.stream().filter(Activity::active).max(Comparator.comparingDouble(a->SimulationEngine.weekly(app.profile,a,monday,false,now))).ifPresent(a->info.append("\nBeban terbesar: ").append(a.name()));
         info.append("\n\nKonflik kalender (").append(normal.conflicts().size()).append(")\n");normal.conflicts().forEach(v->info.append(v).append("\n"));
         info.append("\nDeadline dan kebutuhan tanpa alokasi\n");
         for(Estimate e:app.estimates(app.profile,LocalDateTime.now(),null,null,false))if(e.missing()>0 || e.job().need()>e.reserved())info.append(MainFrame.estimate(e)).append("\n\n");

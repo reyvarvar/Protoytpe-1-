@@ -109,7 +109,10 @@ public final class SimulationEngine {
         List<Span> windows = p.capacity.windows.stream().map(w -> new Span(date.atTime(w.start),date.atTime(w.end))).toList();
         List<Span> open = subtract(windows, events.stream().map(Event::span).toList());
         long total = minutes(windows), busy = total - minutes(open);
-        Span rest = new Span(now.truncatedTo(ChronoUnit.MINUTES),date.plusDays(1).atStartOfDay());
+        LocalDateTime cursor=now.truncatedTo(ChronoUnit.MINUTES);
+        if(cursor.isBefore(now))cursor=cursor.plusMinutes(1);
+        if(!cursor.toLocalDate().equals(date))return new Day(events,List.of(),0,0);
+        Span rest = new Span(cursor,date.plusDays(1).atStartOfDay());
         var remaining = windows.stream().map(w -> w.intersect(rest)).filter(Objects::nonNull).toList();
         var available = open.stream().map(w -> w.intersect(rest)).filter(Objects::nonNull).toList();
         long budget = Math.max(0,Math.round(60*p.capacity.planned)-busy);
@@ -155,29 +158,51 @@ public final class SimulationEngine {
             if (!a.active()) continue;
             active++;
             int type = a instanceof FixedSchedule ? 0 : a instanceof DynamicActivity ? 1 : 2;
+            double[] loads = distribution(p,a,monday,peak,asOf);
             for (int i=0;i<7;i++) {
-                double load = a.load(monday.plusDays(i),peak,asOf);
+                double load = loads[i];
                 daily[i]+=load; types[type]+=load;
             }
         }
         for (int i=0;i<7;i++) conflicts.addAll(conflicts(events(p,monday.plusDays(i))));
         return new Week(daily,types,Arrays.stream(daily).sum(),7*p.capacity.planned,active,List.copyOf(conflicts));
     }
-    public static double weekly(Activity a,LocalDate monday,boolean peak,LocalDate asOf) {
-        double sum=0;
-        for (int i=0;i<7;i++) sum+=a.load(monday.plusDays(i),peak,asOf);
-        return sum;
+    private static void adjust(double[] days,LocalDate monday,LocalDate date,double hours) {
+        long index=ChronoUnit.DAYS.between(monday,date);
+        if(index>=0 && index<7)days[(int)index]+=hours;
+    }
+    private static double[] distribution(Profile p,Activity a,LocalDate monday,boolean peak,LocalDate asOf) {
+        double[] daily=new double[7];
+        for(int i=0;i<7;i++)daily[i]=a.load(monday.plusDays(i),peak,asOf);
+        if(!a.active() || a instanceof FixedSchedule)return daily;
+        // Move reserved effort onto its calendar date, keeping only the unscheduled balance at origin.
+        Map<LocalDate,Double> used=new HashMap<>();
+        for(Session s:p.sessions.stream().filter(v->v.parent.equals(a.id())).sorted(Comparator.comparing(v->v.span.start)).toList()) {
+            double demand=a instanceof TargetGoal g ? g.remaining() : a.load(s.occurrence,peak,asOf);
+            if(a instanceof TargetGoal && s.span.start.toLocalDate().isBefore(asOf))continue;
+            double prior=used.getOrDefault(s.occurrence,0.0);
+            double allocated=Math.min(s.span.minutes()/60.0,Math.max(0,demand-prior));
+            used.put(s.occurrence,prior+allocated);
+            if(a instanceof TargetGoal goal && demand>0) {
+                for(int i=0;i<7;i++)daily[i]-=goal.load(monday.plusDays(i),peak,asOf)*allocated/demand;
+            } else adjust(daily,monday,s.occurrence,-allocated);
+            adjust(daily,monday,s.span.start.toLocalDate(),allocated);
+        }
+        return daily;
+    }
+    public static double weekly(Profile p,Activity a,LocalDate monday,boolean peak,LocalDate asOf) {
+        return Arrays.stream(distribution(p,a,monday,peak,asOf)).sum();
     }
     public static List<Activity> recommend(Profile p,LocalDate monday,boolean peak,LocalDate asOf) {
         var w=week(p,monday,peak,asOf);
         double total=w.total;
         var optional=p.activities.stream().filter(a -> a.active() && !a.protectedTime())
             .sorted(Comparator.comparing((Activity a)->a.details().priority()).reversed()
-            .thenComparing(Comparator.comparingDouble((Activity a)->weekly(a,monday,peak,asOf)).reversed())).toList();
+            .thenComparing(Comparator.comparingDouble((Activity a)->weekly(p,a,monday,peak,asOf)).reversed())).toList();
         List<Activity> result=new ArrayList<>();
         for (Activity a : optional) {
             if (total<=w.capacity*0.85) break;
-            double load=weekly(a,monday,peak,asOf);
+            double load=weekly(p,a,monday,peak,asOf);
             if (load>0) { result.add(a); total-=load; }
         }
         return result;
@@ -187,6 +212,12 @@ public final class SimulationEngine {
     // Earlier deadlines consume working intervals before later tasks can use them.
     public static List<Estimate> plan(Profile p,LocalDateTime now,LocalDate horizon,UUID delayed,LocalDate until,boolean peak) {
         LocalDate today=now.toLocalDate();
+        Profile calendar=new Profile();
+        calendar.capacity=p.capacity; calendar.activities.addAll(p.activities);
+        for(Session s:p.sessions) {
+            if(s.parent.equals(delayed) && s.span.start.toLocalDate().isBefore(until))continue;
+            calendar.sessions.add(s);
+        }
         List<Job> jobs=new ArrayList<>();
         for (Activity a : p.activities) {
             if (!a.active() || a instanceof FixedSchedule) continue;
@@ -212,7 +243,7 @@ public final class SimulationEngine {
             if (j.activity.id().equals(delayed) && until.isAfter(release)) release=until;
             LocalDate due=j.due==null || j.due.isAfter(horizon) ? horizon : j.due;
             long reserved=0;
-            for (Session s : p.sessions) {
+            for (Session s : calendar.sessions) {
                 if (!s.parent.equals(j.activity.id()) || !s.occurrence.equals(j.occurrence)) continue;
                 LocalDateTime from=release.atStartOfDay().isAfter(now)?release.atStartOfDay():now;
                 if (from.isAfter(due.atTime(23,59,59))) continue;
@@ -222,7 +253,7 @@ public final class SimulationEngine {
             long remaining=Math.max(0,j.need-reserved), available=reserved;
             List<Session> proposal=new ArrayList<>();
             for (LocalDate d=release; !d.isAfter(due); d=d.plusDays(1)) {
-                var open=free.computeIfAbsent(d,key->day(p,key.equals(today)?now:key.atStartOfDay()).slots);
+                var open=free.computeIfAbsent(d,key->day(calendar,key.equals(today)?now:key.atStartOfDay()).slots);
                 available+=minutes(open);
                 if (remaining<=0) continue;
                 var used=take(open,remaining,true);
