@@ -80,14 +80,15 @@ final class SimulatorPanel extends JPanel {
         StringBuilder analysis=new StringBuilder(summary(w)).append("\n");
         for(int i=0;i<7;i++)if(w.daily()[i]>trial.capacity.planned())analysis.append("\nOverload ").append(date(monday.plusDays(i))).append(": ").append(hours(w.daily()[i]));
         overview.add(scroll(report(analysis.toString())));content.add(overview,BorderLayout.NORTH);
+        Profile displayed=trial;
         var model=new AbstractTableModel(){
             final String[] cols={"What-If","Aktivitas","Prioritas","Beban minggu"};
-            public int getRowCount(){return trial.activities.size();} public int getColumnCount(){return cols.length;}
+            public int getRowCount(){return displayed.activities.size();} public int getColumnCount(){return cols.length;}
             public String getColumnName(int c){return cols[c];}public Class<?> getColumnClass(int c){return c==0?Boolean.class:String.class;}
             public boolean isCellEditable(int r,int c){return c==0;}
-            public Object getValueAt(int r,int c){Activity a=trial.activities.get(r);return switch(c){case 0->a.active();case 1->a.name();case 2->a.details().priority().toString();
+            public Object getValueAt(int r,int c){Activity a=displayed.activities.get(r);return switch(c){case 0->a.active();case 1->a.name();case 2->a.details().priority().toString();
                 default->hours(SimulationEngine.weekly(a,monday,peak,asOf()));};}
-            public void setValueAt(Object v,int r,int c){trial.activities.get(r).setActive((boolean)v);SwingUtilities.invokeLater(()->refresh());}
+            public void setValueAt(Object v,int r,int c){displayed.activities.get(r).setActive((boolean)v);SwingUtilities.invokeLater(()->refresh());}
         };
         JTable table=new JTable(model);table.setRowHeight(30);content.add(scroll(table));
         JPanel bottom=new JPanel(new BorderLayout());var options=rec();

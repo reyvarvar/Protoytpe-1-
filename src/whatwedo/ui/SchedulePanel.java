@@ -36,6 +36,7 @@ final class SchedulePanel extends JPanel {
         controls.add(row(button("Aktif / nonaktif",()->selected(e->{e.activity.setActive(!e.activity.active());app.changed();})),
             button(goals?"Update Progress":"Tandai selesai",()->selected(e->{
                 if(e.activity instanceof TargetGoal)app.edit(e.activity,date,true,false);
+                else if(!e.activity.occurs(e.occurrence)){info.setText("Tidak ada kejadian dalam rentang tanggal aktivitas ini.");}
                 else if(confirm(this,"Ubah status seluruh kejadian "+e.activity.name()+" tanggal "+e.occurrence+"?")){
                     e.activity.setDone(e.occurrence,!e.activity.completed().contains(e.occurrence));app.changed();}
             })),button(goals?"Allocate Time":"Auto Schedule",()->{if(goals)selected(e->app.allocate(e.activity));else app.allocate(null);})));
