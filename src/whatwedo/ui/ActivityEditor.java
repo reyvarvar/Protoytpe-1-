@@ -76,7 +76,11 @@ final class ActivityEditor {
         return a;
     }
     static Activity show(Component parent,Activity a,LocalDate date,boolean goal,boolean duplicate) {
+        return show(parent,a,date,goal,duplicate,false);
+    }
+    static Activity show(Component parent,Activity a,LocalDate date,boolean goal,boolean duplicate,boolean protect) {
         ActivityEditor e=new ActivityEditor(a,date,goal,duplicate);
+        if(protect){e.mandatory.setSelected(true);e.priority.setSelectedItem(Priority.Wajib);}
         var pane=scroll(e.form); pane.setPreferredSize(new Dimension(530,430));
         while (JOptionPane.showConfirmDialog(parent,pane,"Detail aktivitas",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)==JOptionPane.OK_OPTION) {
             try { return e.build(); } catch(RuntimeException ex) { error(parent,ex); }

@@ -89,6 +89,7 @@ public final class MainFrame extends JFrame {
             profile.remove(a);
         }
         profile.activities.add(value); changed();
+        if(a==null && value instanceof DynamicActivity && confirm(this,"Cari slot pengerjaan untuk aktivitas ini sekarang?"))allocate(value);
     }
     List<Estimate> estimates(Profile p,LocalDateTime from,UUID delayed,LocalDate until,boolean peak) {
         LocalDate horizon=from.toLocalDate().plusDays(6);
@@ -124,7 +125,10 @@ public final class MainFrame extends JFrame {
         field(f,"Kapasitas rencana per hari",target); field(f,"Maksimum teoretis",label(hours(7*(24-c.sleep()-c.personal()))+" / minggu",14,true));
         field(f,"",button("Terapkan kapasitas",()->{try { profile.capacity=ProfileStorage.capacity(intervals.getText(),number(sleep),number(personal),number(target)); changed(); }
             catch(RuntimeException ex){error(this,ex);}}));
-        field(f,"Waktu terlindungi",button("Tambah jadwal wajib",()->edit(null,LocalDate.now(),false,false)));
+        field(f,"Waktu terlindungi",button("Tambah jadwal wajib",()->{
+            Activity a=ActivityEditor.show(this,null,LocalDate.now(),false,false,true);
+            if(a!=null){profile.activities.add(a);changed();}
+        }));
         field(f,"Profil lokal",row(button("Save",()->save(file,true)),button("Load",()->read(file,true)),button("Export",()->choose(true)),button("Import",()->choose(false))));
         field(f,"Data contoh",button("Load Sample Semester",()->{
             if(profile.activities.isEmpty() || confirm(this,"Ganti profil aktif dengan semester contoh?")) {profile=Sample.semester(LocalDate.now());changed();}
