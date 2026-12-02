@@ -1,0 +1,7 @@
+/out/
+/data/*
+!/data/.gitkeep
+*.class
+*.wwd
+.idea/
+.vscode/
