@@ -386,7 +386,20 @@ public final class SimulationEngine {
         LocalDateTime from = release.atStartOfDay().isAfter(now) ? release.atStartOfDay() : now;
         if (from.isAfter(due.atTime(23, 59, 59))) continue;
         Span usable = s.span.intersect(new Span(from, due.plusDays(1).atStartOfDay()));
-        if (usable != null) reserved += usable.minutes();
+        if (usable == null) continue;
+        LocalDate date = usable.start.toLocalDate();
+        List<Span> productive = new ArrayList<>();
+        for (Window w : calendar.capacity.windows) {
+          Span part = usable.intersect(new Span(date.atTime(w.start), date.atTime(w.end)));
+          if (part != null) productive.add(part);
+        }
+        // A later calendar edit can put a fixed event over an existing reservation.
+        List<Span> collisions =
+            events(calendar, date).stream()
+                .filter(event -> event.span != s.span)
+                .map(Event::span)
+                .toList();
+        reserved += minutes(subtract(productive, collisions));
       }
       long remaining = Math.max(0, j.need - reserved), available = reserved;
       List<Session> proposal = new ArrayList<>();

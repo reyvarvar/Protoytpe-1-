@@ -120,6 +120,10 @@ public final class ProfileStorage {
         check(
             !(parent instanceof FixedSchedule)
                 && parent.occurs(s.occurrence())
+                && !s.span().start().toLocalDate().isBefore(s.occurrence())
+                && s.span().start().toLocalDate().equals(s.span().end().toLocalDate())
+                && (!(parent instanceof TargetGoal)
+                    || parent.details().start().equals(s.occurrence()))
                 && !p.sessions.contains(s));
         p.sessions.add(s);
         continue;

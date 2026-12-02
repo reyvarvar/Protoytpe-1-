@@ -190,6 +190,15 @@ public final class SimulationTest {
         "Sesi target dihitung sekali",
         !goals.sessions.isEmpty() && near(report(goals).total(), load));
     test("Alokasi tidak menambah progres", goal.progress() == 10);
+    Profile clash = profile(task("Persiapan", 4, MON));
+    Activity reservation = clash.activities.get(0);
+    clash.sessions.add(
+        new Session(reservation.id(), MON, new Span(MON.atTime(7, 0), MON.atTime(12, 0))));
+    clash.activities.add(fixed("Ujian baru", Frequency.OneTime, 7, 12));
+    Estimate revised = plan(clash, MON.atStartOfDay(), MON, null, null, false).get(0);
+    test(
+        "Konflik sesi tidak menjadi kredit deadline",
+        revised.reserved() == 0 && !revised.proposal().isEmpty());
     var later = profile(task("Tugas", 4, MON.plusDays(2)));
     Activity parent = later.activities.get(0);
     later.sessions.add(
